@@ -1,5 +1,4 @@
 ﻿using Microsoft.Win32;
-using PdfiumViewer;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -86,41 +85,119 @@ namespace ElitePDF.UI
             System.Windows.Media.Brush frameColor = GetOrAssignColor(pdfId);
             await Task.Run(() =>
             {
-                using (var document = PdfiumViewer.PdfDocument.Load(pdfPath))
+                try
                 {
-                    for (int i = 0; i < document.PageCount; i++)
+                    // File validation
+                    if (!File.Exists(pdfPath))
                     {
-                        using (var image = document.Render(i, 120, 160, true))
-                        {
-                            var bitmap = image as Bitmap;
-                            if (bitmap != null)
-                            {
-                                var thumb = BitmapToImageSource(bitmap);
-                                Application.Current.Dispatcher.Invoke(() =>
-                                {
-                                    // Her PageViewModel'ın IsChecked değişiminde HasSelection güncellensin
-                                    void Page_IsCheckedChanged(object sender, PropertyChangedEventArgs e)
-                                    {
-                                        if (e.PropertyName == nameof(PageViewModel.IsChecked))
-                                            OnPropertyChanged(nameof(HasSelection));
-                                    }
+                        throw new FileNotFoundException($"PDF file not found: {pdfPath}");
+                    }
 
-                                    var pageVm = new PageViewModel
+                    // PDFtoImage: FileStream ile aç (Base64 hatası çözümü)
+                    using (var fileStream = new FileStream(pdfPath, FileMode.Open, FileAccess.Read))
+                    {
+                        var images = PDFtoImage.Conversion.ToImages(fileStream);
+                        int pageNumber = 1;
+
+                        foreach (var image in images)
+                        {
+                            // image is SkiaSharp.SKBitmap
+                            using (var memStream = new MemoryStream())
+                            {
+                                // Encode to PNG
+                                using (var pngData = image.Encode(SkiaSharp.SKEncodedImageFormat.Png, 100))
+                                {
+                                    pngData.SaveTo(memStream);
+                                }
+                                memStream.Position = 0;
+
+                                using (var bitmap = new Bitmap(memStream))
+                                {
+                                    var thumb = BitmapToImageSource(bitmap);
+                                    int currentPage = pageNumber;
+
+                                    Application.Current.Dispatcher.Invoke(() =>
                                     {
-                                        DisplayName = System.IO.Path.GetFileName(pdfPath) + $" (Sayfa {i + 1})",
-                                        Thumbnail = thumb,
-                                        SourceFilePath = pdfPath,
-                                        PageNumber = i + 1,
-                                        PdfId = pdfId,
-                                        FrameColor = frameColor,
-                                        IsChecked = false
-                                    };
-                                    pageVm.PropertyChanged += Page_IsCheckedChanged;
-                                    Pages.Add(pageVm);
-                                });
+                                        void Page_IsCheckedChanged(object sender, PropertyChangedEventArgs e)
+                                        {
+                                            if (e.PropertyName == nameof(PageViewModel.IsChecked))
+                                                OnPropertyChanged(nameof(HasSelection));
+                                        }
+
+                                        var pageVm = new PageViewModel
+                                        {
+                                            DisplayName = System.IO.Path.GetFileName(pdfPath) + $" (Page {currentPage})",
+                                            Thumbnail = thumb,
+                                            SourceFilePath = pdfPath,
+                                            PageNumber = currentPage,
+                                            PdfId = pdfId,
+                                            FrameColor = frameColor,
+                                            IsChecked = false
+                                        };
+                                        pageVm.PropertyChanged += Page_IsCheckedChanged;
+                                        Pages.Add(pageVm);
+                                    });
+                                }
                             }
+                            image.Dispose();
+                            pageNumber++;
                         }
                     }
+                }
+                catch (FileNotFoundException fnfEx)
+                {
+                    Application.Current.Dispatcher.Invoke(() =>
+                    {
+                        System.Windows.MessageBox.Show(
+                            $"File not found:\n{fnfEx.Message}",
+                            "File Error",
+                            MessageBoxButton.OK,
+                            MessageBoxImage.Warning);
+                    });
+                }
+                catch (UnauthorizedAccessException uaEx)
+                {
+                    Application.Current.Dispatcher.Invoke(() =>
+                    {
+                        System.Windows.MessageBox.Show(
+                            $"Access denied to file:\n{pdfPath}\n\nDetails: {uaEx.Message}",
+                            "Permission Error",
+                            MessageBoxButton.OK,
+                            MessageBoxImage.Error);
+                    });
+                }
+                catch (ArgumentException argEx)
+                {
+                    Application.Current.Dispatcher.Invoke(() =>
+                    {
+                        System.Windows.MessageBox.Show(
+                            $"Invalid file path or character error:\n{pdfPath}\n\nDetails: {argEx.Message}\n\nStack Trace:\n{argEx.StackTrace}",
+                            "Character Error",
+                            MessageBoxButton.OK,
+                            MessageBoxImage.Error);
+                    });
+                }
+                catch (FormatException fmtEx)
+                {
+                    Application.Current.Dispatcher.Invoke(() =>
+                    {
+                        System.Windows.MessageBox.Show(
+                            $"Base64 or format error:\n\nFile: {pdfPath}\n\nDetails: {fmtEx.Message}\n\nSolution: PDFtoImage API incompatibility detected. Please contact the developer.",
+                            "Format Error",
+                            MessageBoxButton.OK,
+                            MessageBoxImage.Error);
+                    });
+                }
+                catch (Exception ex)
+                {
+                    Application.Current.Dispatcher.Invoke(() =>
+                    {
+                        System.Windows.MessageBox.Show(
+                            $"Error loading PDF:\n\nFile: {pdfPath}\n\nError Type: {ex.GetType().Name}\n\nDetails: {ex.Message}\n\nStack Trace:\n{ex.StackTrace}",
+                            "Error",
+                            MessageBoxButton.OK,
+                            MessageBoxImage.Error);
+                    });
                 }
             });
         }
@@ -155,10 +232,10 @@ namespace ElitePDF.UI
             var toDelete = Pages.Where(p => p.IsChecked).ToList();
             if (toDelete.Count == 0)
             {
-                System.Windows.MessageBox.Show("Lütfen silmek için en az bir sayfa seçin.");
+                System.Windows.MessageBox.Show("Please select at least one page to delete.");
                 return;
             }
-            if (System.Windows.MessageBox.Show($"{toDelete.Count} sayfa silinecek. Emin misiniz?", "Onay", MessageBoxButton.YesNo) == MessageBoxResult.Yes)
+            if (System.Windows.MessageBox.Show($"{toDelete.Count} page(s) will be deleted. Are you sure?", "Confirmation", MessageBoxButton.YesNo) == MessageBoxResult.Yes)
             {
                 foreach (var page in toDelete)
                     Pages.Remove(page);
@@ -175,8 +252,8 @@ namespace ElitePDF.UI
         {
             var dlg = new Microsoft.Win32.SaveFileDialog
             {
-                Filter = "PDF Dosyası|*.pdf",
-                FileName = "SeciliSayfalar"
+                Filter = "PDF File|*.pdf",
+                FileName = "SelectedPages"
             };
             if (dlg.ShowDialog() == true)
             {
@@ -189,7 +266,7 @@ namespace ElitePDF.UI
             var selectedPages = Pages.Where(p => p.IsChecked).ToList();
             if (selectedPages.Count == 0)
             {
-                System.Windows.MessageBox.Show("Lütfen PDF olarak kaydetmek için en az bir sayfa seçin.");
+                System.Windows.MessageBox.Show("Please select at least one page to save as PDF.");
                 return;
             }
             try
@@ -208,7 +285,7 @@ namespace ElitePDF.UI
                                 }
                             }
                         }
-                        else // resim ise
+                        else // if image
                         {
                             var pdfPage = outputDoc.AddPage();
                             using (var xgr = PdfSharp.Drawing.XGraphics.FromPdfPage(pdfPage))
@@ -227,7 +304,7 @@ namespace ElitePDF.UI
             }
             catch (Exception ex)
             {
-                System.Windows.MessageBox.Show("PDF kaydetme sırasında hata oluştu: " + ex.Message);
+                System.Windows.MessageBox.Show("Error occurred while saving PDF: " + ex.Message);
             }
         }
 
@@ -283,7 +360,7 @@ namespace ElitePDF.UI
         {
             var dlg = new Microsoft.Win32.OpenFileDialog
             {
-                Filter = "PDF ve Resimler|*.pdf;*.jpg;*.jpeg;*.png;*.bmp;*.jfif",
+                Filter = "PDF and Images|*.pdf;*.jpg;*.jpeg;*.png;*.bmp;*.jfif",
                 Multiselect = true
             };
             if (dlg.ShowDialog() == true)

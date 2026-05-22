@@ -6,7 +6,4 @@
   <Project Path="ElitePDF.UI/ElitePDF.UI.csproj" Id="e35e2b23-1bcb-411d-8e29-59b909818fca">
     <Platform Solution="*|x64" Project="x64" />
   </Project>
-  <Project Path="ElitePDFSetup/ElitePDFSetup.vdproj" Type="Installer">
-    <Build />
-  </Project>
 </Solution>

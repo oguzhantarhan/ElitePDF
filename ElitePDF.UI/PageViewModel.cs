@@ -8,11 +8,11 @@ namespace ElitePDF.UI
     {
         public string DisplayName { get; set; }
         public BitmapImage Thumbnail { get; set; }
-        public string SourceFilePath { get; set; } // Orijinal dosya yolu veya temp dosya
-        public int PageNumber { get; set; } // PDF ise sayfa numarası, resim ise 1
-        public string PdfId { get; set; } // Her PDF için benzersiz ID
-        public Brush FrameColor { get; set; } // PDF'ye özel çerçeve rengi
-        public bool IsSelected { get; set; } // Thumbnail üstü tik için
+        public string SourceFilePath { get; set; } // Original file path or temp file
+        public int PageNumber { get; set; } // Page number for PDF, 1 for images
+        public string PdfId { get; set; } // Unique ID for each PDF
+        public Brush FrameColor { get; set; } // PDF-specific frame color
+        public bool IsSelected { get; set; } // For checkbox on thumbnail
         private bool _isChecked;
         public bool IsChecked
         {
