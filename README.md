@@ -23,6 +23,10 @@ ElitePDF is a simple desktop tool for combining selected PDF pages and images in
 2. Restore NuGet packages.
 3. Build the project in `Debug` or `Release` mode.
 
+## Download for Windows
+
+Every push to `master` builds a Windows x64 version and publishes it as a GitHub Release. Download the latest `ElitePDF-win-x64.zip` from [Releases](https://github.com/oguzhantarhan/ElitePDF/releases/latest), extract it, and run `ElitePDF.UI.exe`. The app requires Windows and .NET Framework 4.7.2; it is not a browser-hosted web app.
+
 ## Run
 
 Run `ElitePDF.UI.exe` from:
